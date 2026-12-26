@@ -134,6 +134,22 @@ def keys():
 
 
 @test
+def update():
+    import shutil, subprocess, harness
+    f, u = start({WA: wa(WA95, WA98)}, "perth"); u.stations(); old = harness.SVC; new = os.path.join(u.root, "newer.exe")
+    b = open(old, "rb").read(); v = u.get("state")["version"].encode(); w = v[:-1] + b"X"; open(new, "wb").write(b.replace(v, w)); shutil.copymode(old, new)
+    a = [new, "--root", u.root, "--port", str(u.port), "--server", f.url]; first = u.proc
+    same = subprocess.Popen([old] + a[1:]); check("a second one of the same version leaves the first alone", same.wait(10) == 1 and first.poll() is None)
+    u.proc = subprocess.Popen(a)
+    for _ in range(100):
+        time.sleep(0.1)
+        try:
+            if u.get("state")["version"].encode() == w: break
+        except OSError: pass
+    check("another version takes over from the one that runs", u.get("state")["version"].encode() == w and first.wait(5) is not None and u.stations()["priced"], u.log()[-300:]); u.end()
+
+
+@test
 def vienna():
     f, u = start({AT: austria([("Nah", 48.209, 16.373, None, True), ("Billig", 48.22, 16.38, 1.623, True), ("Zu", 48.2085, 16.3725, 1.5, False)])}, "vienna, austria")
     g = u.stations(); check("nearest without a price, cheapest with one", marked(g, "nearest")["name"] == "Nah" and marked(g, "nearest")["price"] == 0 and marked(g, "cheapest")["name"] == "Billig" and marked(g, "base")["name"] == "Billig" and "saves" not in marked(g, "nearest"), g["items"]); u.end()

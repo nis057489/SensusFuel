@@ -28,6 +28,9 @@ Item {
     property int tries: 0
     property string toast: ""
 
+    property string version_: "0.1.2-beta"        // as in app.conf; the service may still be the one of before an update
+    property bool old_: st !== null && st.version !== version_
+
     property bool charging: st !== null && st.settings.mode === "charge"
     property bool priced: got !== null && got.priced
     property bool aki: got !== null && got.aki
@@ -57,6 +60,7 @@ Item {
     }
     // why there is no cheapest; "" when there is one
     function noPrices() {
+        if (old_) return "Restart the car's screen to finish the update."
         if (!got || charging) return charging ? "Chargers: positions only, no prices" : ""
         if (got.lacking !== "") return "Prices here need a free key. Tap to enter it."
         if (!priced && keyWrong()) return "The key was not accepted. Tap to change it."
@@ -64,8 +68,8 @@ Item {
         if (got.no98) return "98 is not reported here. Showing 95."
         return cheap === null ? "No current price within " + reach() : ""
     }
-    function keyWrong() { return st !== null && st.key_here !== "" && st.error.indexOf("accept") >= 0 }
-    function keyWanted() { return st !== null && st.key_here !== "" && !charging && ((got !== null && got.lacking !== "") || keyWrong()) }
+    function keyWrong() { return st !== null && !old_ && st.key_here !== "" && st.error.indexOf("accept") >= 0 }
+    function keyWanted() { return st !== null && !old_ && st.key_here !== "" && !charging && ((got !== null && got.lacking !== "") || keyWrong()) }
     function keyInfo(k) { if (st) for (var i = 0; i < st.keys.length; i++) if (st.keys[i].key === k) return st.keys[i]; return null }
     function askKey(k, back) { keyFor = k; keyBack = back; page = "key" }
     function navigate(s) { chosen = null; if (s) send("go?lat=" + s.lat + "&lon=" + s.lon, function (r) { if (r && r.ok) going = 8 }) }

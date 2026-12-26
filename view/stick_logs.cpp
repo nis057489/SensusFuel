@@ -45,7 +45,5 @@ DWORD helper(void *)
    * could make the unit restart again and again. It ends by itself if one runs. */
   wsprintfW(path, L"%sapp\\SensusFuelService.exe", g_base);
   ihu_log(L"[fuel] service start: %d", (int)ihu_spawn(path, 0));
-  Sleep(30000);
-  logs_to_stick();                                   /* once more, with what the start brought */
-  return 0;
+  for (;;) { Sleep(30000); logs_to_stick(); }        /* only to a stick that asks for them, see above */
 }

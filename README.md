@@ -2,7 +2,7 @@
 
 Finds premium fuel around the car on the Volvo Sensus head unit (IHU, Windows Embedded Compact 7 with Qt 5.1), and marks **the cheapest** and **the nearest**. It also finds chargers.
 
-**0.1.1-beta.** 0.1.0 runs in a car with software 3.2; this version has only been tried on a PC. It is built for software 3.0 and 3.2, nobody has tried it on a 3.0.
+**0.1.2-beta.** 0.1.1 runs in a car with software 3.2; this version has only been tried on a PC. It is built for software 3.0 and 3.2, nobody has tried it on a 3.0.
 
 > [!CAUTION]
 > Unofficial software can damage the head unit; you use this at your own risk. Do not use it while driving.

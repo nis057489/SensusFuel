@@ -42,5 +42,7 @@ s.tap("settings"); s.wait(0.4); check("the keys are in the settings", s.says("Fr
 f.answer[QLD] = qld([(11, "BP City", -27.470, 153.03)], [(11, 5, 1999)]); f.status[QLD] = 401; s.type("0a1b2c3d-1111-wrong"); check("what is typed is shown", s.says("0a1b2c3d-1111-wrong|"), s.texts()); s.tap("key:save"); check("a wrong key: said so", s.until(lambda: s.says("Not accepted")), s.texts()); sane("key-refused")
 s.tap("back"); s.tap("back"); s.wait(0.5); check("also with the stations, and a tap leads to it", s.until(lambda: s.says("key was not accepted")), s.texts()); s.place(True); s.wait(0.4); sane("brisbane-half"); s.tap("key:open"); s.wait(0.5); check("on the half screen too", s.says("Fuel prices in Queensland"), s.texts()); sane("key-half")
 del f.status[QLD]; s.type("0a1b2c3d-1111-2222"); s.tap("key:save"); check("a right one: said so", s.until(lambda: s.says("The key works")), s.texts()); sane("key-works"); s.tap("back"); check("and the prices are there", s.until(lambda: s.find("cheapest")), s.texts()); s.place(False); s.tap("settings"); s.wait(0.4); check("saved", s.says("Key saved")); s.tap("back"); s.place(True); s.wait(0.4); sane("brisbane-half")
+check("the screen knows its version", s.core.property("version_") in open(os.path.join(HERE, "app.conf")).read() and s.core.property("old_") is False)
+s.core.setProperty("version_", "9"); check("an old service after an update: said so", s.until(lambda: s.says("finish the update")) and not s.core.property("st") is None, s.texts())
 check("no warnings from the QML", not s.warnings, s.warnings[:6])
 finish()

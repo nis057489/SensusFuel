@@ -76,6 +76,8 @@ static int get(const char *path, const char *q, st_buf *b)
 }
 
 /* 0: done, or why not; *known 0: no such address */
+static int g_quit;
+
 static const char *post(const char *path, const char *q, int *known)
 {
   char a[80], b[100];
@@ -87,6 +89,11 @@ static const char *post(const char *path, const char *q, int *known)
   if (st_eq(path, "/api/go")) return fuel_go(number(q, "lat", NOWHERE), number(q, "lon", NOWHERE));
   if (st_eq(path, "/api/key")) { query(q, "name", a, sizeof a); query(q, "value", b, sizeof b); return fuel_key(a, b); }
   if (st_eq(path, "/api/keypage")) { query(q, "name", a, sizeof a); return fuel_key_page(a); }
+  if (st_eq(path, "/api/quit")) {                      /* another version starts, after an update */
+    query(q, "for", a, sizeof a);
+    if (!a[0] || st_eq(a, ST_VERSION)) return "This version is the one that runs.";
+    pl_log("making room for %s", a); g_quit = 1; return 0;
+  }
   if (st_eq(path, "/api/car")) return fuel_follow_car();
   *known = 0;
   return "Unknown address.";
@@ -123,6 +130,19 @@ static void handle(int s)
   sb_free(&out);
 }
 
+/* The unit's update ends only the screen: the service of the version before goes on. 1: it was one, and it ends. */
+int api_take_over(u16 port)
+{
+  char b[400], why[100];
+  int s = pl_connect("127.0.0.1", port, 2000, why, sizeof why), n, got = 0;
+  if (s < 0) return 0;
+  n = st_fmt(b, sizeof b, "POST /api/quit?for=" ST_VERSION " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+  if (pl_send(s, b, (u32)n) == 0) while (got < (int)sizeof b - 1 && (n = pl_recv(s, b + got, (u32)(sizeof b - 1 - got), 2000)) > 0) got += n;
+  pl_closesock(s);
+  b[got] = 0;
+  return st_find(b, "\"ok\":true") != 0;
+}
+
 int api_serve(u16 port)
 {
   int ls = pl_listen_loopback(port);
@@ -134,5 +154,6 @@ int api_serve(u16 port)
     if (s < 0) { pl_sleep(200); continue; }
     handle(s);
     pl_closesock(s);
+    if (g_quit) return 0;
   }
 }

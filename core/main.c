@@ -26,7 +26,10 @@ static int start(const char *root, const char *app_dir, u16 port, const char *se
   for (i = 0; app_dir[i]; i++) if (app_dir[i] == '\\') last = i;      /* ...\0x000000D6\app -> ...\0x000000D6\data */
   st_copy(g_data, last + 1 < sizeof g_data ? last + 1 : sizeof g_data, app_dir);
   st_cat(g_data, sizeof g_data, "\\data");
-  if (!pl_single_instance()) return 0;
+  if (!pl_single_instance()) {
+    if (pl_net_init() || !api_take_over(port)) return 0;
+    for (n = 0; !pl_single_instance(); n++) { if (n == 100) return 0; pl_sleep(100); }
+  }
   pl_mkdirs(g_data);
   st_fmt(path, sizeof path, "%s\\fuel.log", g_data);
   pl_log_open(path);

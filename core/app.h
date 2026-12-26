@@ -61,3 +61,4 @@ const char *fuel_key(const char *name, const char *value);      /* a key typed o
 const char *fuel_key_page(const char *name);          /* the screen asks for this one: a stick may bring it without a name */
 
 int api_serve(u16 port);
+int api_take_over(u16 port);                          /* 1: the service of another version ran, and ends */

@@ -67,7 +67,7 @@ static void gps(HANDLE m, bool on)
 
 /* RequestBuiltInNaviDestination(longitude, latitude), thousandths of an arcsecond. QtArbiter.exe of the 3.2 takes the message
  * ("NTF_requestBuiltInNaviDestination() ... Lon=%d Lat=%d"), leaves it when a navigation app of Qt is running, and hands it to
- * the built-in navigation otherwise. Read from both files, not tried in a car. */
+ * the built-in navigation otherwise. Read from both files; in a car the call is taken. */
 static unsigned nav_seen;
 static void navigate(HANDLE m)
 {
@@ -122,13 +122,13 @@ static void units(HANDLE m)
 
 /* The trip computer's average, as QtArbiter.exe reads it: APS_UserDataSetting of AppSettingLib.dll, which looks into the
  * unit's shared memory. Neither file says how the number is scaled. Tenths are taken for granted and anything that no car
- * uses is left out; only when the car is set to litres (unit 0). The log has the number as it came. Not tried in a car. */
+ * uses is left out; only when the car is set to litres (unit 0). The log has the number as it came: 0 in a car in battery save mode. */
 static void consumption()
 {
   static void (*make)(void *), (*unmake)(void *);
   static int (*average)(void *), (*unit)(void *);
   static bool looked;
-  static int told = -1;
+  static int told = -1, last = -1;
   if (!looked) {
     looked = true;
     HANDLE m = LoadLibraryW(L"AppSettingLib.dll");
@@ -145,7 +145,7 @@ static void consumption()
   make(room);
   int a = average(room), u = unit(room) & 0xff;
   unmake(room);
-  if (told != u) { told = u; ihu_log(L"[use] the trip computer's average: %d, unit %d", a, u); }
+  if (told != u || last != a) { told = u; last = a; ihu_log(L"[use] the trip computer's average: %d, unit %d", a, u); }
   LINK_STORE(g_link->car_use, u == 0 && a >= 15 && a <= 300 ? (unsigned)a : 0u);
 }
 
