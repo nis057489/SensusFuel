@@ -20,5 +20,5 @@ Logs: `view.log` and `fuel.log` in `\HDD3\Qt\0x000000D6\data`, copied to a USB s
 
 Both were read from the 3.2's own files.
 
-* `QVICIFBuiltInNavi::RequestBuiltInNaviDestination(int longitude, int latitude)` of `QtVictoriaIF.dll`, in thousandths of an arcsecond. `QtArbiter.exe` drops it when a Qt navigation app runs and otherwise gives it to the built-in navigation. In a car (3.2) the call was taken. What the navigation then shows, and whether it asks before it replaces a route, is not known.
-* `APS_UserDataSetting::GetAvgFuelConsumption()` and `GetFuelConsumptionUnit()` of `AppSettingLib.dll`. The scale is assumed to be tenths. In a car in its battery save mode it was 0; with the engine on it has not been looked at yet. Values outside 1.5 to 30 L/100 km, and any other unit than litres, are not used.
+* `QVICIFBuiltInNavi::RequestBuiltInNaviDestination(int longitude, int latitude)` of `QtVictoriaIF.dll`, in thousandths of an arcsecond. `QtArbiter.exe` drops it when a Qt navigation app runs and otherwise gives it to the built-in navigation. It works in a car with a 3.2. Whether the navigation asks before it replaces a route is not known.
+* `APS_UserDataSetting::GetAvgFuelConsumption()` and `GetFuelConsumptionUnit()` of `AppSettingLib.dll`. The scale is assumed to be tenths. In a car in its battery save mode it was 0; whether it gives the real average with the engine on is not confirmed. Values outside 1.5 to 30 L/100 km, and any other unit than litres, are not used.
