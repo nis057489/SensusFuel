@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Makes the app's pictures (needs Pillow). The results are in the repository, so this is only needed to change them."""
+"""Makes the app's pictures (needs Pillow). The results are in the repository, so this is only needed to change them.
+
+The unit scales the whole canvas, so what is drawn in assets/ takes up only 68 % of it, as in Homebrew and Weather: SIZES."""
 import os
 
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SIZES = {"app_pane": (84, 56), "icon": (84, 56), "mini": (80, 54), "tile_icon": (176, 120)}      # canvas, drawing
 
 
 def pump(n, colour=(255, 255, 255, 255)):
@@ -16,17 +19,19 @@ def pump(n, colour=(255, 255, 255, 255)):
     return im.resize((n, n), Image.LANCZOS)
 
 
-def app_icon(n):
-    s = n * 4
+def app_icon(canvas, size):
+    s = size * 4
     im = Image.new("RGBA", (s, s))
     for y in range(s):
         k = y / s
         ImageDraw.Draw(im).line((0, y, s, y), fill=tuple(int(a + (b - a) * k) for a, b in zip((44, 170, 98), (18, 96, 74))) + (255,))
     p = pump(int(s * .74)); im.alpha_composite(p, (int(s * .13), int(s * .13)))
     m = Image.new("L", (s, s)); ImageDraw.Draw(m).rounded_rectangle((0, 0, s - 1, s - 1), s * .22, fill=255); im.putalpha(m)
-    return im.resize((n, n), Image.LANCZOS)
+    out = Image.new("RGBA", (canvas, canvas))
+    out.alpha_composite(im.resize((size, size), Image.LANCZOS), ((canvas - size) // 2,) * 2)
+    return out
 
 
 pump(160).save(os.path.join(HERE, "qml", "icons", "pump.png"), optimize=True)
-for name, size in (("app_pane.png", 84), ("icon.png", 84), ("mini.png", 80), ("tile_icon.png", 176)):
-    app_icon(size).save(os.path.join(HERE, "assets", name), optimize=True)
+for name, (canvas, size) in SIZES.items():
+    app_icon(canvas, size).save(os.path.join(HERE, "assets", name + ".png"), optimize=True)
