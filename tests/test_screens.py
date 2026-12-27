@@ -9,7 +9,7 @@ from screenkit import Screen, lacking
 
 out = os.path.join(HERE, "build", "look"); os.makedirs(out, exist_ok=True)
 check("nothing the unit's Qt 5.1 lacks", not lacking(), lacking())
-f = Sources(); f.answer = {WA: wa(WA95, WA98), OSM: osm(BRISBANE), AT: austria([("Eins", 48.209, 16.373, 1.623, True), ("Zwei", 48.22, 16.38, 1.7, True)])}
+f = Sources(); f.answer = {WA: wa(WA95, WA98, WADIESEL, WABRAND), OSM: osm(BRISBANE), AT: austria([("Eins", 48.209, 16.373, 1.623, True), ("Zwei", 48.22, 16.38, 1.7, True)])}
 u = Unit(f, link=True); s = Screen(u, True, out)
 def sane(name): s.wait(0.2); s.picture(name); check(name + ": nothing outside the screen", not s.narrow(), s.narrow())
 def pick(name): i = s.find(name); return [t.property("text") for t in s.items(i) if t.property("text")] if i else []
@@ -34,10 +34,14 @@ s.tap("verdict"); check("a tap on it goes there", s.until(lambda: s.find("go:yes
 u.post("set", key="fill", value="40"); u.post("set", key="use", value="8");  s.until(lambda: any("worth the drive" in x for x in pick("verdict")))
 s.place(True); s.wait(0.4); sane("perth-half"); s.place(False)
 s.tap("bar:98 only"); check("98 only", s.until(lambda: "Only 98" in pick("cheapest")), pick("cheapest")); s.tap("bar:Premium 95+")
+s.tap("bar:Diesel"); check("diesel", s.until(lambda: "198.5" in pick("cheapest") and "219.9" in pick("nearest")) and s.says("Premium diesel") and not s.says("octane"), s.texts()); sane("diesel-full")
+f.status[WA] = f.status[OSM] = 500; s.tap("bar:Premium 95+"); check("nothing of that kind to be had: the choice stays on the screen", s.until(lambda: s.says("No stations yet") and s.find("bar:Diesel")), s.texts()); sane("no-stations-full")
+f.status.clear(); s.tap("again"); s.until(lambda: "179.5" in pick("cheapest"))
 s.tap("bar:Distance"); s.wait(1.5); check("sorting by distance", u.get("state")["settings"]["sort"] == "near")
 s.tap("settings"); s.wait(0.4); sane("settings"); s.tap("back")
 u.place("vienna, austria"); check("one card when it is the same station", s.until(lambda: "CHEAPEST AND NEAREST" in pick("cheapest")) and not s.find("nearest"), s.texts()); sane("vienna-full")
 u.place("brisbane"); check("no prices: said so, and no card says CHEAPEST", s.until(lambda: s.says("free key")) and not s.find("cheapest") and "Mystery Fuel" in pick("nearest") and "Good Fuel" in pick("confirmed"), s.texts()); sane("brisbane-full")
+s.tap("bar:Diesel"); check("the nearest with diesel", s.until(lambda: "NEAREST WITH DIESEL" in pick("confirmed")) and s.says("Diesel not confirmed"), s.texts()); sane("brisbane-diesel"); s.tap("bar:Premium 95+"); s.until(lambda: "Good Fuel" in pick("confirmed"))
 s.tap("settings"); s.wait(0.4); check("the keys are in the settings", s.says("Free keys for prices") and s.says("Queensland")); s.tap("key:Queensland"); s.wait(0.5); check("how to get a key", s.says("fuelpricesqld.com.au") and s.says("USB stick"), s.texts()); sane("key-full")
 f.answer[QLD] = qld([(11, "BP City", -27.470, 153.03)], [(11, 5, 1999)]); f.status[QLD] = 401; s.type("0a1b2c3d-1111-wrong"); check("what is typed is shown", s.says("0a1b2c3d-1111-wrong|"), s.texts()); s.tap("key:save"); check("a wrong key: said so", s.until(lambda: s.says("Not accepted")), s.texts()); sane("key-refused")
 s.tap("back"); s.tap("back"); s.wait(0.5); check("also with the stations, and a tap leads to it", s.until(lambda: s.says("key was not accepted")), s.texts()); s.place(True); s.wait(0.4); sane("brisbane-half"); s.tap("key:open"); s.wait(0.5); check("on the half screen too", s.says("Fuel prices in Queensland"), s.texts()); sane("key-half")

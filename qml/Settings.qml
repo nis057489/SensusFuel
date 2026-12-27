@@ -40,7 +40,7 @@ Item {
             T { visible: app.st !== null && app.st.error !== ""; width: parent.width; kind: "small"; wrapMode: Text.Wrap; color: "#ffe3a6"; text: app.st ? "Last problem: " + app.st.error : "" }
             T {
                 width: parent.width; kind: "small"; wrapMode: Text.Wrap; lineHeight: 1.15
-                text: "Fuel " + (app.st ? app.st.version : "") + "\nShows only premium: 95 octane (RON) or more, 91 (AKI) or more in North America. Check the pump and your car's manual. Distances are in a straight line."
+                text: "Fuel " + (app.st ? app.st.version : "") + "\nPetrol is premium only: 95 octane (RON) or more, 91 (AKI) or more in North America. Diesel includes premium diesel. Check the pump and your car's manual. Distances are in a straight line."
                     + (app.got && app.got.credit !== "" ? "\nStations: " + app.got.credit + "." : "") + "\nPlace names: GeoNames (CC BY 4.0). The services get the area you look in, rounded to about 1 km, and nothing else about you or the car."
             }
         }

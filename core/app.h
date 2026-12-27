@@ -21,11 +21,12 @@ void places_tidy(void);                               /* gives the memory back w
 #define NOWHERE 999999999                             /* a position that is not known */
 #define STATIONS_MAX 400
 enum { OPEN_UNKNOWN, OPEN_NOW, CLOSED_NOW };
-enum { PREMIUM_UNKNOWN, PREMIUM_YES };
+enum { PREMIUM_UNKNOWN, PREMIUM_YES };                /* whether it has the fuel looked for: premium petrol, or diesel */
+enum { LOOK_PETROL, LOOK_CHARGE, LOOK_DIESEL };       /* the numbers are in stations.dat */
 typedef struct {
   u32 id;                                             /* the source's own, or made from it; 0: none */
   int lat, lon;                                       /* millionths of a degree */
-  u32 p95, p98;                                       /* thousandths of the currency for a litre; 0: not known */
+  u32 p95, p98;                                       /* thousandths of the currency for a litre; 0: not known. Looking for diesel: ordinary and premium diesel */
   u32 w95, w98;                                       /* when each was reported; 0: the source gives only current ones */
   u8 open, premium;
   char name[52], addr[84], info[44];
@@ -41,7 +42,7 @@ typedef struct {
 } source;
 extern const source OSM;
 const source *source_for(const char *cc, const char *region);      /* 0: nobody has open prices there */
-int source_fetch(const source *s, const char *key, int charge, int north_america, u32 radius_km, stations *out, char *err, u32 errcap);      /* 0 ok */
+int source_fetch(const source *s, const char *key, int look, int north_america, u32 radius_km, stations *out, char *err, u32 errcap);      /* 0 ok */
 u32 iso_time(const char *s);                          /* "2026-12-22T06:01:37+00:00" -> seconds since 1970; 0: not a time */
 
 /* ---- fuel.c ------------------------------------------------------------------------------------------ */

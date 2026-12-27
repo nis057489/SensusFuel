@@ -14,7 +14,7 @@
 #define FILE_MARK 0x46554C32u
 
 static struct { const char *key, *allowed; char value[8]; } g_set[] = {
-  { "mode", "fuel charge ", "fuel" }, { "grade", "95 98 ", "95" }, { "radius", "5 10 25 ", "10" }, { "sort", "price near ", "price" }, { "unit", "auto km mi ", "auto" }, 
+  { "mode", "fuel charge ", "fuel" }, { "grade", "95 98 diesel ", "95" }, { "radius", "5 10 25 ", "10" }, { "sort", "price near ", "price" }, { "unit", "auto km mi ", "auto" }, 
   { "use", "auto 4 4.5 5 5.5 6 6.5 7 7.5 8 8.5 9 9.5 10 10.5 11 11.5 12 12.5 13 13.5 14 14.5 15 15.5 16 16.5 17 17.5 18 18.5 19 19.5 20 ", "auto" }, { "fill", "10 15 20 25 30 35 40 45 50 55 60 65 70 ", "40" },
 };
 enum { SET_MODE, SET_GRADE, SET_RADIUS, SET_SORT, SET_UNIT, SET_USE, SET_FILL, SETS };
@@ -28,7 +28,7 @@ static const char *g_server;
 
 static station g_list[STATIONS_MAX], g_new[STATIONS_MAX];
 static u32 g_count, g_at, g_stamp = 1, g_tries, g_got_radius;
-static int g_from_lat = NOWHERE, g_from_lon, g_got_charge;
+static int g_from_lat = NOWHERE, g_from_lon, g_got_look;
 static const source *g_got;                           /* who the list is from; 0: there is none */
 static int g_force, g_busy;
 static char g_error[260];
@@ -43,6 +43,7 @@ static void again(void);
 static int is(u32 set, const char *v) { return st_eq(g_set[set].value, v); }
 static int shown(void) { return g_ever_shown && pl_ticks() - g_shown_at < SHOWN_MS; }
 static int charge(void) { return is(SET_MODE, "charge"); }
+static int look(void) { return charge() ? LOOK_CHARGE : is(SET_GRADE, "diesel") ? LOOK_DIESEL : LOOK_PETROL; }
 static int north_america(void) { return st_eq(g_cc, "US") || st_eq(g_cc, "CA") || st_eq(g_cc, "MX"); }
 static u32 radius(void) { u32 r = 10; st_parse_u32(g_set[SET_RADIUS].value, &r); return r; }
 static void changed(void) { g_stamp++; g_told_lat = g_lat; g_told_lon = g_lon; }
@@ -119,7 +120,7 @@ static void load(void)
 }
 
 /* the last list, so that there is something to show at once and in a tunnel. Only this program reads it. */
-typedef struct { u32 mark, size, count, at, radius; int lat, lon, charge; char source[8]; } head;
+typedef struct { u32 mark, size, count, at, radius; int lat, lon, look; char source[8]; } head;
 
 static void list_save(void)
 {
@@ -127,7 +128,7 @@ static void list_save(void)
   head h;
   st_buf b;
   memset(&h, 0, sizeof h);
-  h.mark = FILE_MARK; h.size = sizeof(station); h.count = g_count; h.at = g_at; h.radius = g_got_radius; h.lat = g_from_lat; h.lon = g_from_lon; h.charge = g_got_charge;
+  h.mark = FILE_MARK; h.size = sizeof(station); h.count = g_count; h.at = g_at; h.radius = g_got_radius; h.lat = g_from_lat; h.lon = g_from_lon; h.look = g_got_look;
   st_copy(h.source, sizeof h.source, g_got->id);
   sb_init(&b); sb_add(&b, &h, sizeof h); sb_add(&b, g_list, g_count * sizeof(station));
   st_fmt(path, sizeof path, "%s\\stations.dat", g_data);
@@ -153,7 +154,7 @@ static void list_load(void)
       if (g_got) {
         memcpy(g_list, t + sizeof h, h.count * sizeof(station));
         for (i = 0; i < h.count; i++) g_list[i].name[sizeof g_list[i].name - 1] = g_list[i].addr[sizeof g_list[i].addr - 1] = g_list[i].info[sizeof g_list[i].info - 1] = 0;
-        g_count = h.count; g_at = h.at; g_got_radius = h.radius; g_from_lat = h.lat; g_from_lon = h.lon; g_got_charge = h.charge;
+        g_count = h.count; g_at = h.at; g_got_radius = h.radius; g_from_lat = h.lat; g_from_lon = h.lon; g_got_look = h.look;
       }
     }
   }
@@ -323,24 +324,24 @@ static void job(void)
   char err[260] = "", key[72] = "";
   const source *s;
   stations out;
-  int rc, ch, na, prices = 0;
+  int rc, what, na, prices = 0;
   u32 r;
   pl_lock();
-  s = choose(0); ch = charge(); na = north_america(); r = radius();
+  s = choose(0); what = look(); na = north_america(); r = radius();
   if (key_of(s)) st_copy(key, sizeof key, key_of(s));
   out.s = g_new; out.n = 0; out.lat = g_lat; out.lon = g_lon;
   g_busy = 1; g_force = 0;
   pl_unlock();
   g_refused = 0;
-  rc = source_fetch(s, key, ch, na, r, &out, err, sizeof err);
+  rc = source_fetch(s, key, what, na, r, &out, err, sizeof err);
   pl_lock();
   if (s->key && st_eq(s->key, g_try) && key_of(s) && st_eq(key, key_of(s))) g_try_result = !rc ? "ok" : g_refused ? "refused" : "failed";      /* unless another was given meanwhile */
   pl_unlock();
-  if (rc && s != &OSM && g_online && (g_got != s || geo_metres(g_from_lat, g_from_lon, out.lat, out.lon, 0, 0) > MOVED_M)) {      /* no prices, old ones neither: at least where the stations are */
+  if (rc && s != &OSM && g_online && (g_got != s || g_got_look != what || geo_metres(g_from_lat, g_from_lon, out.lat, out.lon, 0, 0) > MOVED_M)) {      /* no prices, old ones neither: at least where the stations are */
     char err2[260];
     prices = 1;
     permit_release();
-    if (!source_fetch(&OSM, 0, ch, na, r, &out, err2, sizeof err2)) { rc = 0; s = &OSM; }
+    if (!source_fetch(&OSM, 0, what, na, r, &out, err2, sizeof err2)) { rc = 0; s = &OSM; }
   }
   pl_lock();
   g_busy = 0; g_tries++;
@@ -349,7 +350,7 @@ static void job(void)
   else { g_error[0] = 0; g_fails = 0; g_wait_ms = 0; }
   if (!rc) {
     memcpy(g_list, g_new, out.n * sizeof(station));
-    g_count = out.n; g_at = pl_unix(); g_from_lat = out.lat; g_from_lon = out.lon; g_got = s; g_got_charge = ch; g_got_radius = r;
+    g_count = out.n; g_at = pl_unix(); g_from_lat = out.lat; g_from_lon = out.lon; g_got = s; g_got_look = what; g_got_radius = r;
     list_save();
     pl_log("%u stations from %s", g_count, s->id);
   }
@@ -358,7 +359,7 @@ static void job(void)
 }
 
 /* the list there is has to do with what is wanted now */
-static int fits(void) { return g_got && g_got_charge == charge() && g_lat != NOWHERE && geo_metres(g_from_lat, g_from_lon, g_lat, g_lon, 0, 0) < 60000; }
+static int fits(void) { return g_got && g_got_look == look() && g_lat != NOWHERE && geo_metres(g_from_lat, g_from_lon, g_lat, g_lon, 0, 0) < 60000; }
 
 static int due(void)
 {
@@ -447,10 +448,11 @@ const char *fuel_online(int on)
 const char *fuel_set(const char *key, const char *value)
 {
   u32 i;
+  int was;
   for (i = 0; i < SETS; i++) {
     if (!st_eq(key, g_set[i].key)) continue;
     if (!allowed(g_set[i].allowed, value)) return "There is no such choice.";
-    pl_lock(); st_copy(g_set[i].value, sizeof g_set[i].value, value); save(); if (i == SET_MODE) again(); else changed(); pl_unlock();
+    pl_lock(); was = look(); st_copy(g_set[i].value, sizeof g_set[i].value, value); save(); if (look() != was) again(); else changed(); pl_unlock();
     return 0;
   }
   return "There is no such setting.";
@@ -568,7 +570,7 @@ void fuel_stations_json(st_buf *b)
 {
   static ranked r[STATIONS_MAX];
   const source *lacking = 0;
-  int only98 = is(SET_GRADE, "98"), priced, no98, by_price;
+  int only98 = is(SET_GRADE, "98"), diesel = look() == LOOK_DIESEL, priced, no98, by_price;
   u32 i, j, n = 0, within, now = pl_unix(), out = 0;
   int near = -1, cheap = -1, sure = -1, base = -1, best = -1;
   pl_lock();
@@ -584,6 +586,7 @@ void fuel_stations_json(st_buf *b)
     k.s = s; k.grade = 95; k.when = s->w95;
     k.price = s->p95;
     if (only98 || (s->p98 && (!k.price || s->p98 < k.price))) { k.price = s->p98; k.grade = 98; k.when = s->w98; }
+    if (diesel) k.grade = k.grade == 98 ? 2 : 1;       /* for the screen: premium diesel, diesel */
     if (priced && only98 && !k.price) continue;
     k.m = geo_metres(g_lat, g_lon, s->lat, s->lon, &k.east, &k.north);
     for (j = n++; j && before(&k, &r[j - 1], by_price); j--) r[j] = r[j - 1];
@@ -601,7 +604,7 @@ void fuel_stations_json(st_buf *b)
     if (best < 0 || fill_cost(&r[i]) < fill_cost(&r[best])) best = (int)i;
     if (cheap < 0 || r[i].price < r[cheap].price || (r[i].price == r[cheap].price && r[i].m < r[cheap].m)) cheap = (int)i;
   }
-  sb_fmt(b, "{\"stamp\":%u,\"at\":%u,\"loaded\":%s,\"priced\":%s,\"no98\":%s,\"aki\":%s,\"currency\":\"%s\",\"credit\":", g_stamp, g_at, fits() ? "true" : "false", priced ? "true" : "false", no98 ? "true" : "false", north_america() ? "true" : "false", g_got ? g_got->currency : "");
+  sb_fmt(b, "{\"stamp\":%u,\"at\":%u,\"loaded\":%s,\"priced\":%s,\"no98\":%s,\"diesel\":%s,\"aki\":%s,\"currency\":\"%s\",\"credit\":", g_stamp, g_at, fits() ? "true" : "false", priced ? "true" : "false", no98 ? "true" : "false", diesel ? "true" : "false", north_america() ? "true" : "false", g_got ? g_got->currency : "");
   sb_json(b, g_got ? g_got->credit : "");
   sb_str(b, ",\"lacking\":"); sb_json(b, lacking ? lacking->name : "");
   sb_str(b, ",\"key\":"); sb_json(b, lacking ? lacking->key : "");

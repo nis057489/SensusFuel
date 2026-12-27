@@ -12,16 +12,7 @@ Item {
         Btn { objectName: "refresh"; kind: "icon"; icon: "refresh"; busy: app.refreshing || (app.st !== null && app.st.busy); onClicked: app.refresh() }
         Btn { objectName: "settings"; kind: "icon"; icon: "settings"; onClicked: app.page = "settings" }
     }
-    Bar {
-        id: what
-        x: 20; y: 90; width: parent.width - 40
-        names: app.aki ? ["Premium 91+", "Chargers"] : ["Premium 95+", "98 only", "Chargers"]
-        chosen: app.charging ? names.length - 1 : !app.aki && app.st && app.st.settings.grade === "98" ? 1 : 0
-        onPicked: {
-            if (which === names.length - 1) app.send("set?key=mode&value=charge")
-            else { if (!app.aki) app.send("set?key=grade&value=" + (which === 1 ? "98" : "95")); if (app.charging) app.send("set?key=mode&value=fuel") }
-        }
-    }
+    Fuels { x: 20; y: 90; width: parent.width - 40 }
     T { id: said; visible: text !== "" && !ask.visible; x: 24; y: 160; width: parent.width - 48; kind: "small"; color: "#ffd98a"; text: full.note }
     Rectangle {
         id: ask

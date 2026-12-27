@@ -10,13 +10,15 @@ Item {
     Btn { objectName: "settings"; visible: !app.tile; anchors.right: parent.right; anchors.rightMargin: 12; y: 8; kind: "icon"; icon: "settings"; onClicked: app.page = "settings" }
     Btn { objectName: "full"; visible: app.tile; anchors.right: parent.right; anchors.rightMargin: 12; y: 2; kind: "icon"; icon: "fullscreen"; iconSize: 44; onClicked: app.fullScreenAsked() }
 
+    Fuels { visible: !app.tile && (w.need === "error" || w.need === "wait"); x: 20; y: 90; width: parent.width - 40 }      // the way back when there is nothing of the kind chosen
+
     Column {
         anchors.horizontalCenter: parent.horizontalCenter; anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: app.tile ? 14 : 0
         width: parent.width - 96; spacing: app.tile ? 14 : 26
         Image { visible: !app.tile; anchors.horizontalCenter: parent.horizontalCenter; source: "icons/pump.png"; width: 150; height: 150; smooth: true }
         T {
             width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; kind: "title"; font.pixelSize: app.tile ? 30 : 38
-            text: w.need === "online" ? "Premium fuel near you" : w.need === "position" ? (w.gps === "missing" || w.gps === "none" ? "No position from the car" : "Waiting for the car's position") : w.need === "off" ? "The app is offline"
+            text: w.need === "online" ? "Fuel near you" : w.need === "position" ? (w.gps === "missing" || w.gps === "none" ? "No position from the car" : "Waiting for the car's position") : w.need === "off" ? "The app is offline"
                 : w.need === "error" ? "No stations yet" : "Looking for stations..."
         }
         T {

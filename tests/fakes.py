@@ -24,10 +24,19 @@ def france(rows):
     return answer
 
 
-def wa(p95, p98):
+def france_diesel(rows):
+    """rows: (id, lat, lon, price, age); asked for petrol it has nothing"""
+    def answer(path, q):
+        r = rows if "gazole_prix" in q["where"] and "gazole_prix" in q["select"] else []
+        r = sorted(r, key=lambda x: x[3] if q["order_by"] == "gazole_prix" else abs(x[1] - 48.85) + abs(x[2] - 2.35))
+        return {"total_count": len(r), "results": [{"id": i, "adresse": "%d Rue X" % i, "ville": "Paris", "geom": {"lon": o, "lat": a}, "gazole_prix": p, "gazole_maj": iso(w)} for i, a, o, p, w in r[:100]]}
+    return answer
+
+
+def wa(p95, p98, diesel=(), brand=()):
     """rows: (name, lat, lon, cents)"""
     def answer(path, q):
-        rows = p95 if q["Product"] == "2" else p98
+        rows = {"2": p95, "6": p98, "4": diesel, "11": brand}[q["Product"]]
         return "\ufeff<rss><channel>" + "".join("<item><title>%s: %s</title><price>%s</price><trading-name>%s</trading-name><location>PERTH</location><address>1 St Georges &amp; Hay</address><latitude>%.8f</latitude><longitude>%.8f</longitude></item>" % (c, n, c, n, a, o) for n, a, o, c in rows) + "</channel></rss>"
     return answer
 
@@ -40,15 +49,17 @@ def qld(sites, prices):
     return answer
 
 
-def germany(rows):
-    return {"ok": True, "status": "ok", "stations": [{"id": "x%d" % i, "name": n, "brand": n, "street": "Weg", "houseNumber": "1", "place": "Berlin", "lat": a, "lng": o, "dist": 1, "diesel": 1.5, "e5": e5, "e10": e10, "isOpen": up} for i, (n, a, o, e5, e10, up) in enumerate(rows)]}
+def germany(rows, diesel=1.5):
+    return {"ok": True, "status": "ok", "stations": [{"id": "x%d" % i, "name": n, "brand": n, "street": "Weg", "houseNumber": "1", "place": "Berlin", "lat": a, "lng": o, "dist": 1, "diesel": diesel, "e5": e5, "e10": e10, "isOpen": up} for i, (n, a, o, e5, e10, up) in enumerate(rows)]}
 
 
-def austria(rows):
-    return [{"id": i + 1, "name": n, "location": {"address": "Gasse 1", "city": "Wien", "latitude": a, "longitude": o}, "open": up, "prices": [{"fuelType": "SUP", "amount": p, "label": "Super 95"}] if p else []} for i, (n, a, o, p, up) in enumerate(rows)]
+def austria(rows, fuel="SUP"):
+    return lambda path, q: [] if q["fuelType"] != fuel else [{"id": i + 1, "name": n, "location": {"address": "Gasse 1", "city": "Wien", "latitude": a, "longitude": o}, "open": up, "prices": [{"fuelType": fuel, "amount": p, "label": "x"}] if p else []} for i, (n, a, o, p, up) in enumerate(rows)]
 
 
 WA95 = [("Near Dear", -31.9525, 115.8620, 199.9), ("Cheap Far", -31.9900, 115.8900, 179.5), ("Too Far", -32.3000, 115.9000, 150.1)]
 WA98 = [("Near Dear", -31.9525, 115.8620, 209.9), ("Only 98", -31.9600, 115.8700, 189.9)]
-BRISBANE = [(1, -27.4680, 153.0300, {"amenity": "fuel", "name": "Mystery Fuel"}), (2, -27.4800, 153.0400, {"amenity": "fuel", "name": "Good Fuel", "fuel:octane_95": "yes", "fuel:octane_98": "yes"}),
+BRISBANE = [(1, -27.4680, 153.0300, {"amenity": "fuel", "name": "Mystery Fuel"}), (2, -27.4800, 153.0400, {"amenity": "fuel", "name": "Good Fuel", "fuel:octane_95": "yes", "fuel:octane_98": "yes", "fuel:diesel": "yes"}),
             (3, -27.4681, 153.0281, {"amenity": "fuel", "name": "No Premium", "fuel:octane_91": "yes", "fuel:octane_95": "no"}), (4, -27.4680, 153.0282, {"amenity": "fuel", "name": "Depot", "access": "private"})]
+WADIESEL = [("Near Dear", -31.9525, 115.8620, 219.9), ("Cheap Far", -31.9900, 115.8900, 198.5)]
+WABRAND = [("Near Dear", -31.9525, 115.8620, 229.9), ("Only Brand", -31.9600, 115.8700, 209.9)]

@@ -4,7 +4,7 @@ import QtQuick 2.0
 Item {
     id: p
     property bool same: app.cheap !== null && app.near !== null && app.cheap.nearest
-    property bool confirmed: app.sure !== null && !app.sure.nearest      // the nearest may have no premium, this one has
+    property bool confirmed: app.sure !== null && !app.sure.nearest      // the nearest may not have the fuel, this one has
     property real half: (width - 14) / 2
     height: 226
     Pick {
@@ -23,6 +23,6 @@ Item {
     Pick {
         objectName: "confirmed"; height: parent.height; visible: !app.priced && p.confirmed
         x: p.half + 14; width: p.half
-        s: app.sure; kind: "near"; label: "NEAREST WITH PREMIUM"
+        s: app.sure; kind: "near"; label: app.diesel ? "NEAREST WITH DIESEL" : "NEAREST WITH PREMIUM"
     }
 }

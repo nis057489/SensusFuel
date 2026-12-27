@@ -13,7 +13,7 @@ Item {
     property var items: []
     property var near: null
     property var cheap: null
-    property var sure: null                       // without prices: the nearest that is known to sell premium
+    property var sure: null                       // without prices: the nearest that is known to sell the fuel
     property var best: null                       // where a fill costs least, the drive counted
     property var base_: null                      // what that is compared with: the nearest that has a price
     property var chosen: null                     // the station to navigate to, while that is asked
@@ -28,15 +28,16 @@ Item {
     property int tries: 0
     property string toast: ""
 
-    property string version_: "0.1.3-beta"        // as in app.conf; the service may still be the one of before an update
+    property string version_: "0.1.4-beta"        // as in app.conf; the service may still be the one of before an update
     property bool old_: st !== null && st.version !== version_
 
     property bool charging: st !== null && st.settings.mode === "charge"
+    property bool diesel: st !== null && !charging && st.settings.grade === "diesel"
     property bool priced: got !== null && got.priced
     property bool aki: got !== null && got.aki
     property bool ready_: st !== null && st.online && st.known && got !== null && got.loaded
     property bool miles: st !== null && (st.settings.unit === "mi" || (st.settings.unit === "auto" && st.miles))
-    property string fuelName: charging ? "Chargers" : aki ? "Premium 91+" : st && st.settings.grade === "98" && !(got && got.no98) ? "Premium 98" : "Premium 95+"
+    property string fuelName: charging ? "Chargers" : diesel ? "Diesel" : aki ? "Premium 91+" : st && st.settings.grade === "98" && !(got && got.no98) ? "Premium 98" : "Premium 95+"
 
     function price(p) { return !p ? "" : got.currency === "AUD" ? (p / 10).toFixed(1) : (p / 1000).toFixed(3) }
     function priceUnit() { return !got ? "" : got.currency === "AUD" ? "c/L" : got.currency === "EUR" ? "€/L" : got.currency + "/L" }
@@ -54,9 +55,9 @@ Item {
         if (!s) return ""
         if (s.open === 2) return "Closed now"
         if (charging) return s.info !== "" ? s.info : "Plugs not known"
-        if (!priced) return s.premium ? "Sells premium" : "Premium not confirmed"
+        if (!priced) return got.diesel ? (s.premium ? "Sells diesel" : "Diesel not confirmed") : s.premium ? "Sells premium" : "Premium not confirmed"
         if (!s.price) return "Price not published"
-        return s.grade + " octane" + (s.when ? ", " + ago(s.when) : "")
+        return (got.diesel ? (s.grade === 2 ? "Premium diesel" : "Diesel") : s.grade + " octane") + (s.when ? ", " + ago(s.when) : "")
     }
     // why there is no cheapest; "" when there is one
     function noPrices() {

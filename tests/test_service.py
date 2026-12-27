@@ -169,6 +169,29 @@ def world():
 
 
 @test
+def diesel():
+    f, u = start({WA: wa(WA95, WA98, WADIESEL, WABRAND), OSM: osm(BRISBANE)}, "perth, australia"); u.stations()
+    def rows(g): return [(i["name"], i["price"], i["grade"]) for i in g["items"]]
+    ready = lambda g: g["loaded"] and g["diesel"]
+    check("petrol does not ask for diesel", all(x[1].get("Product") in ("2", "6") for x in f.asked), f.asked)
+    u.post("set", key="grade", value="diesel"); g = u.stations(ready); check("diesel and premium diesel, the lower of the two, and no petrol", rows(g) == [("Cheap Far", 1985, 1), ("Only Brand", 2099, 2), ("Near Dear", 2199, 1)], g["items"])
+    check("cheapest and nearest diesel", marked(g, "cheapest")["name"] == "Cheap Far" and marked(g, "nearest")["name"] == "Near Dear" and not g["no98"], g["items"])
+    u.kill(); f.status[WA] = 500; u.start(); g = u.stations(ready); check("the diesel list outlives a restart as diesel", rows(g)[0] == ("Cheap Far", 1985, 1), g)
+    u.post("set", key="grade", value="95"); g = u.stations(lambda g: g["loaded"] and not g["diesel"]); check("back to petrol while the source is down: never a diesel price, the map instead", not g["priced"] and all(not i["price"] for i in g["items"]), g)
+    f.status[WA] = 200; u.post("refresh"); g = u.stations(lambda g: g["priced"]); check("then petrol prices again", marked(g, "cheapest")["price"] == 1795, g["items"])
+    f.answer[FR] = france_diesel([(1, 48.851, 2.35, 1.95, 60), (2, 48.86, 2.36, 1.80, 60)]); u.post("set", key="grade", value="diesel"); u.place("paris, france")
+    g = u.stations(lambda g: g["priced"] and g["currency"] == "EUR"); check("France", rows(g) == [("2 Rue X", 1800, 1), ("1 Rue X", 1950, 1)] and marked(g, "nearest")["name"] == "1 Rue X", g["items"])
+    f.answer[AT] = austria([("Nah", 48.209, 16.373, 1.9, True), ("Billig", 48.22, 16.38, 1.8, True)], "DIE"); u.place("vienna, austria")
+    g = u.stations(lambda g: g["priced"] and g["items"] and g["items"][0]["name"] == "Billig"); check("Austria", rows(g) == [("Billig", 1800, 1), ("Nah", 1900, 1)], g["items"])
+    u.place("brisbane"); g = u.stations(lambda g: g["loaded"] and not g["priced"] and g["lacking"]); check("on the map: the nearest that says it sells diesel", marked(g, "sure")["name"] == "Good Fuel" and not marked(g, "sure")["info"], g["items"])
+    f.answer[QLD] = qld([(11, "BP City", -27.470, 153.03), (12, "Shell West", -27.48, 153.00), (13, "Out", -27.46, 153.02)], [(11, 5, 1500), (11, 3, 2099), (11, 14, 2199), (12, 14, 1999), (13, 3, 9999)])
+    u.post("key", name="qld", value="abcdef01-2345"); g = u.stations(lambda g: g["priced"]); check("Queensland", rows(g) == [("Shell West", 1999, 2), ("BP City", 2099, 1)], g["items"])
+    f.answer[DE] = germany([("Aral", 52.53, 13.42, 1.72, 1.1, True)], 1.61); u.post("key", name="de", value="abcdef01-2345"); u.place("berlin"); g = u.stations(lambda g: g["priced"] and g["currency"] == "EUR"); check("Germany", rows(g) == [("Aral", 1610, 1)], g["items"])
+    f.answer[OSM] = osm([(1, 41.88, -87.63, {"amenity": "fuel", "name": "None", "fuel:diesel": "no"}), (2, 41.882, -87.63, {"amenity": "fuel", "name": "Trucks", "fuel:HGV_diesel": "yes"}), (3, 41.89, -87.63, {"amenity": "fuel", "name": "Cars", "fuel:diesel": "yes"})])
+    u.place("chicago"); g = u.stations(lambda g: g["loaded"] and g["aki"]); check("one without diesel is left out, one for lorries is not confirmed", [(i["name"], i["premium"]) for i in g["items"]] == [("Trucks", False), ("Cars", True)], g["items"]); u.end()
+
+
+@test
 def trouble():
     f, u = start({WA: wa(WA95, WA98), OSM: osm([(1, -31.95, 115.86, {"amenity": "fuel", "name": "Map"})])}, None); f.status[WA] = 503
     u.place("perth, australia"); g = u.stations(); s = u.get("state"); check("prices fail: the map instead, and the reason", not g["priced"] and marked(g, "nearest")["name"] == "Map" and "503" in s["error"], (g, s))

@@ -2,7 +2,10 @@
  *
  * Everything becomes the same list of stations. "95" is unleaded of 95 octane (RON) without E10: E5, SP95, Super; "98" is
  * 98 or more. Regular petrol is never read, so it cannot be shown by mistake. Where nobody publishes prices, OpenStreetMap
- * knows where the stations are, and of some of them whether they have premium. */
+ * knows where the stations are, and of some of them whether they have premium.
+ *
+ * Diesel is asked for on its own, and a list has either petrol or diesel in it, never both: p95 is then ordinary diesel
+ * and p98 premium diesel, where the source tells them apart. */
 #include "app.h"
 #include "platform/platform.h"
 
@@ -93,20 +96,20 @@ static js_node *json(const char *host, st_buf *path, const char *header, st_buf 
 
 /* ---- France: 100 stations for each question, so the nearest and the cheapest are asked for one by one ------------- */
 
-static int france(const source *s, u32 radius_km, stations *out, char *err, u32 errcap)
+static int france(const source *s, int diesel, u32 radius_km, stations *out, char *err, u32 errcap)
 {
-  static const char *const ORDER[3] = { 0, "sp95_prix", "sp98_prix" };
+  const char *ORDER[3] = { 0, diesel ? "gazole_prix" : "sp95_prix", "sp98_prix" };
   u32 k;
-  for (k = 0; k < 3; k++) {
+  for (k = 0; k < (diesel ? 2u : 3u); k++) {
     st_buf p, q, b;
     js_arena a;
     js_node *o, *r;
     sb_init(&q); sb_init(&p);
     sb_str(&q, "within_distance(geom, geom'POINT("); coord(&q, out->lon); sb_str(&q, " "); coord(&q, out->lat);
     sb_fmt(&q, ")', %ukm) and ", k ? radius_km + 1 : 50);
-    if (k) sb_fmt(&q, "%s is not null", ORDER[k]); else sb_str(&q, "(sp95_prix is not null or sp98_prix is not null)");
+    if (k) sb_fmt(&q, "%s is not null", ORDER[k]); else sb_str(&q, diesel ? "gazole_prix is not null" : "(sp95_prix is not null or sp98_prix is not null)");
     sb_add(&q, "", 1);
-    sb_str(&p, "/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records?limit=100&select=id,adresse,ville,geom,sp95_prix,sp95_maj,sp98_prix,sp98_maj&where=");
+    sb_str(&p, "/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records?limit=100&select=id,adresse,ville,geom,"); sb_str(&p, diesel ? "gazole_prix,gazole_maj" : "sp95_prix,sp95_maj,sp98_prix,sp98_maj"); sb_str(&p, "&where=");
     if (!q.failed) escaped(&p, q.p);
     sb_free(&q); sb_init(&q);
     if (k) sb_str(&q, ORDER[k]);
@@ -122,8 +125,8 @@ static int france(const source *s, u32 radius_km, stations *out, char *err, u32 
       memset(&t, 0, sizeof t);
       t.id = js_num(r, "id", 0);
       t.lat = micro(js_real(g, "lat", 999)); t.lon = micro(js_real(g, "lon", 999));
-      t.p95 = milli(js_real(r, "sp95_prix", 0)); t.p98 = milli(js_real(r, "sp98_prix", 0));
-      t.w95 = iso_time(js_str(r, "sp95_maj", "")); t.w98 = iso_time(js_str(r, "sp98_maj", ""));
+      t.p95 = milli(js_real(r, ORDER[1], 0)); t.w95 = iso_time(js_str(r, diesel ? "gazole_maj" : "sp95_maj", ""));
+      if (!diesel) { t.p98 = milli(js_real(r, "sp98_prix", 0)); t.w98 = iso_time(js_str(r, "sp98_maj", "")); }
       t.premium = PREMIUM_YES;
       st_copy(t.name, sizeof t.name, js_str(r, "adresse", "")); st_copy(t.addr, sizeof t.addr, js_str(r, "ville", ""));      /* the feed has no names */
       put(out, &t);
@@ -135,13 +138,14 @@ static int france(const source *s, u32 radius_km, stations *out, char *err, u32 
 
 /* ---- Austria: the ten nearest, the five cheapest of them with their price ------------------------------------------- */
 
-static int austria(const source *s, stations *out, char *err, u32 errcap)
+static int austria(const source *s, int diesel, stations *out, char *err, u32 errcap)
 {
   st_buf p, b;
   js_arena a;
   js_node *o, *r, *l;
+  const char *fuel = diesel ? "DIE" : "SUP";
   sb_init(&p);
-  sb_str(&p, "/sprit/1.0/search/gas-stations/by-address?fuelType=SUP&includeClosed=true&latitude="); coord(&p, out->lat); sb_str(&p, "&longitude="); coord(&p, out->lon); 
+  sb_fmt(&p, "/sprit/1.0/search/gas-stations/by-address?fuelType=%s", fuel); sb_str(&p, "&includeClosed=true&latitude="); coord(&p, out->lat); sb_str(&p, "&longitude="); coord(&p, out->lon); 
   if (!(o = json(s->host, &p, 0, &b, &a, err, errcap))) return -1;
   for (r = list_of(o); r; r = r->next) {
     station t;
@@ -149,7 +153,7 @@ static int austria(const source *s, stations *out, char *err, u32 errcap)
     l = js_get(r, "location");
     t.id = js_num(r, "id", 0);
     t.lat = micro(js_real(l, "latitude", 999)); t.lon = micro(js_real(l, "longitude", 999));
-    if (list_of(js_get(r, "prices")) && st_eq(js_str(list_of(js_get(r, "prices")), "fuelType", ""), "SUP")) t.p95 = milli(js_real(list_of(js_get(r, "prices")), "amount", 0));
+    if (list_of(js_get(r, "prices")) && st_eq(js_str(list_of(js_get(r, "prices")), "fuelType", ""), fuel)) t.p95 = milli(js_real(list_of(js_get(r, "prices")), "amount", 0));
     t.open = js_bool(r, "open", 0) ? OPEN_NOW : CLOSED_NOW;
     t.premium = t.p95 ? PREMIUM_YES : PREMIUM_UNKNOWN;
     st_copy(t.name, sizeof t.name, js_str(r, "name", ""));
@@ -162,7 +166,7 @@ static int austria(const source *s, stations *out, char *err, u32 errcap)
 
 /* ---- Germany -------------------------------------------------------------------------------------------------------- */
 
-static int germany(const source *s, const char *key, stations *out, char *err, u32 errcap)
+static int germany(const source *s, const char *key, int diesel, stations *out, char *err, u32 errcap)
 {
   st_buf p, b;
   js_arena a;
@@ -177,7 +181,7 @@ static int germany(const source *s, const char *key, stations *out, char *err, u
     memset(&t, 0, sizeof t);
     t.id = ++n;                                       /* its own are too long, and it names none twice */
     t.lat = micro(js_real(r, "lat", 999)); t.lon = micro(js_real(r, "lng", 999));
-    if (!(t.p95 = milli(js_real(r, "e5", 0)))) continue;
+    if (!(t.p95 = milli(js_real(r, diesel ? "diesel" : "e5", 0)))) continue;
     t.open = js_bool(r, "isOpen", 0) ? OPEN_NOW : CLOSED_NOW;
     t.premium = PREMIUM_YES;
     st_copy(t.name, sizeof t.name, js_str(r, "brand", "")[0] ? js_str(r, "brand", "") : js_str(r, "name", ""));
@@ -206,15 +210,16 @@ static void tag(const char *from, const char *end, const char *name, char *out, 
   out[n] = 0;
 }
 
-static int west_australia(const source *s, stations *out, char *err, u32 errcap)
+static int west_australia(const source *s, int diesel, stations *out, char *err, u32 errcap)
 {
-  static const char *const PATH[2] = { "/fuelwatch/fuelWatchRSS?Product=2", "/fuelwatch/fuelWatchRSS?Product=6" };
+  /* 2: premium 95, 6: 98; 4: diesel, 11: what the brands sell as premium diesel. Hundreds of stations have only the latter. */
+  static const char *const PATH[4] = { "/fuelwatch/fuelWatchRSS?Product=2", "/fuelwatch/fuelWatchRSS?Product=6", "/fuelwatch/fuelWatchRSS?Product=4", "/fuelwatch/fuelWatchRSS?Product=11" };
   int k;
   for (k = 0; k < 2; k++) {
     st_buf b;
     const char *p, *end;
     char v[60], la[60];
-    if (fuel_get(s->host, PATH[k], 0, &b, err, errcap)) return -1;
+    if (fuel_get(s->host, PATH[k + (diesel ? 2 : 0)], 0, &b, err, errcap)) return -1;
     if (!st_find(b.p, "</rss>")) { st_copy(err, errcap, "The answer was not complete."); sb_free(&b); return -1; }
     for (p = st_find(b.p, "<item>"); p; p = st_find(end, "<item>")) {
       station t, *at;
@@ -242,11 +247,12 @@ static int west_australia(const source *s, stations *out, char *err, u32 errcap)
 
 /* ---- Queensland and South Australia: one list of the stations, one of the prices --------------------------------------- */
 
-static int queensland(const source *s, const char *key, stations *out, char *err, u32 errcap)
+static int queensland(const source *s, const char *key, int diesel, stations *out, char *err, u32 errcap)
 {
   static struct { const source *of; int lat, lon; u32 at, n; station s[STATIONS_MAX]; } *kept;      /* the stations hardly change */
   char header[120];
   u32 state = st_eq(s->id, "sa") ? 4 : 3, i;
+  const u32 plain = diesel ? 3 : 5, better = diesel ? 14 : 8;      /* 5: premium unleaded 95, 8: premium unleaded 98; 3: diesel, 14: premium diesel */
   st_buf p, b;
   js_arena a;
   js_node *o, *r;
@@ -274,13 +280,13 @@ static int queensland(const source *s, const char *key, stations *out, char *err
   for (i = 0; i < kept->n; i++) { kept->s[i].p95 = kept->s[i].p98 = kept->s[i].w95 = kept->s[i].w98 = 0; }
   for (r = list_of(js_get(o, "SitePrices")); r; r = r->next) {
     u32 fuel = js_num(r, "FuelId", 0), id = js_num(r, "SiteId", 0), price, w;
-    if (fuel != 5 && fuel != 8) continue;             /* 5: premium unleaded 95, 8: premium unleaded 98 */
+    if (fuel != plain && fuel != better) continue;
     price = milli(js_real(r, "Price", 0) / 1000);     /* tenths of a cent; 9999: sold out */
     if (price >= 9000) continue;
     for (i = 0; i < kept->n && kept->s[i].id != id; i++) {}
     if (i == kept->n || !price) continue;
     w = iso_time(js_str(r, "TransactionDateUtc", ""));
-    if (fuel == 5) { kept->s[i].p95 = price; kept->s[i].w95 = w; }
+    if (fuel == plain) { kept->s[i].p95 = price; kept->s[i].w95 = w; }
     else { kept->s[i].p98 = price; kept->s[i].w98 = w; }
     kept->s[i].premium = PREMIUM_YES;
   }
@@ -303,9 +309,10 @@ static void plug(station *t, js_node *tags, const char *key, const char *name)
   if (js_str(tags, k, "")[0] && st_len(js_str(tags, k, "")) < 10) { st_cat(t->info, sizeof t->info, " "); st_cat(t->info, sizeof t->info, js_str(tags, k, "")); }
 }
 
-static int world(const source *s, int charge, int north_america, stations *out, char *err, u32 errcap)
+static int world(const source *s, int look, int north_america, stations *out, char *err, u32 errcap)
 {
   static const u32 REACH[3] = { 12000, 40000, 100000 };      /* farther only where there is nothing */
+  const int charge = look == LOOK_CHARGE;
   u32 k;
   for (k = 0; k < 3 && !out->n; k++) {
     st_buf p, q, b;
@@ -335,6 +342,10 @@ static int world(const source *s, int charge, int north_america, stations *out, 
       if (charge) {
         plug(&t, g, "socket:type2_combo", "CCS"); plug(&t, g, "socket:type1_combo", "CCS1"); plug(&t, g, "socket:chademo", "CHAdeMO");
         plug(&t, g, "socket:type2", "Type 2"); plug(&t, g, "socket:type2_cable", "Type 2"); plug(&t, g, "socket:type1", "Type 1"); plug(&t, g, "socket:nacs", "NACS"); plug(&t, g, "socket:tesla_supercharger", "Tesla");
+      } else if (look == LOOK_DIESEL) {
+        /* not fuel:HGV_diesel: the nozzles for lorries do not fit a car */
+        if (yes(g, "fuel:diesel") || yes(g, "fuel:GTL_diesel")) t.premium = PREMIUM_YES;
+        else if (st_eq(js_str(g, "fuel:diesel", ""), "no")) continue;
       } else {
         /* octane is counted in two ways: 91 is premium in North America and regular elsewhere */
         for (n = g->child; n; n = n->next) {
@@ -352,13 +363,14 @@ static int world(const source *s, int charge, int north_america, stations *out, 
   return 0;
 }
 
-int source_fetch(const source *s, const char *key, int charge, int north_america, u32 radius_km, stations *out, char *err, u32 errcap)
+int source_fetch(const source *s, const char *key, int look, int north_america, u32 radius_km, stations *out, char *err, u32 errcap)
 {
+  const int diesel = look == LOOK_DIESEL;
   out->n = 0;
-  if (s == &OSM) return world(s, charge, north_america, out, err, errcap);
-  if (st_eq(s->id, "fr")) return france(s, radius_km, out, err, errcap);
-  if (st_eq(s->id, "at")) return austria(s, out, err, errcap);
-  if (st_eq(s->id, "de")) return germany(s, key, out, err, errcap);
-  if (st_eq(s->id, "wa")) return west_australia(s, out, err, errcap);
-  return queensland(s, key, out, err, errcap);
+  if (s == &OSM) return world(s, look, north_america, out, err, errcap);
+  if (st_eq(s->id, "fr")) return france(s, diesel, radius_km, out, err, errcap);
+  if (st_eq(s->id, "at")) return austria(s, diesel, out, err, errcap);
+  if (st_eq(s->id, "de")) return germany(s, key, diesel, out, err, errcap);
+  if (st_eq(s->id, "wa")) return west_australia(s, diesel, out, err, errcap);
+  return queensland(s, key, diesel, out, err, errcap);
 }
