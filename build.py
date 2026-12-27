@@ -149,7 +149,7 @@ def car(letters):
 def repo(folder):
     tool = os.path.join(os.path.dirname(HERE), "SPAppstore", "tools", "repo-tool.py")
     subprocess.check_call([sys.executable, tool, "add", folder, package(), "--version", version()[0], "--author", "aaayd", "--ihu", "3.0,3.2",
-                           "--summary", "Beta. The cheapest and the nearest premium fuel, and chargers. Not yet tried in a car."])
+                           "--summary", "Premium petrol or diesel around the car: the cheapest, the nearest, and whether the drive is worth it. Also chargers."])
     subprocess.check_call([sys.executable, tool, "check", folder])
 
 
