@@ -67,7 +67,8 @@ Item {
         if (!priced && keyWrong()) return "The key was not accepted. Tap to change it."
         if (!priced) return st && st.error !== "" ? "The price service cannot be reached. Showing the nearest." : "No open price data for this area. Showing the nearest."
         if (got.no98) return "98 is not reported here. Showing 95."
-        return cheap === null ? "No current price within " + reach() : ""
+        if (cheap === null) return "No current price within " + reach()
+        return short_ ? "Prices here are only known within about " + reach() + "." : ""
     }
     function keyWrong() { return st !== null && !old_ && st.key_here !== "" && st.error.indexOf("accept") >= 0 }
     function keyWanted() { return st !== null && !old_ && st.key_here !== "" && !charging && ((got !== null && got.lacking !== "") || keyWrong()) }
@@ -87,10 +88,12 @@ Item {
         var fill = "on " + st.settings.fill + " L", other = !best.cheapest && !best.base ? "Best value: " + best.name + ", " + distance(best.m) + " " + way(best) : ""
         if (cheap.saves <= 0) return { yes: false, to: other !== "" ? best : null, head: "Not worth driving to the cheapest", text: other !== "" ? other + ", saves " + money(best.saves) : "It costs " + money(cheap.saves) + " more " + fill + ", with the fuel to get there" }
         if (other !== "") return { yes: false, to: best, head: "The cheapest saves " + money(cheap.saves) + ", another one " + money(best.saves), text: other }
-        if (cheap.saves < 1000) return { yes: false, to: null, head: "Hardly worth driving to the cheapest", text: "It saves only " + money(cheap.saves) + " " + fill + ", after the fuel to get there" }
+        if (cheap.saves < (got.currency === "RON" ? 5000 : 1000)) return { yes: false, to: null, head: "Hardly worth driving to the cheapest", text: "It saves only " + money(cheap.saves) + " " + fill + ", after the fuel to get there" }
         return { yes: true, to: cheap, head: "The cheapest is worth the drive: saves " + money(cheap.saves), text: "Against the nearest, " + fill + ", after the fuel to get there and back" }
     }
-    function reach() { return st ? distance(st.settings.radius * 1000) : "" }
+    property bool short_: priced && st !== null && got.reach > 0 && st.settings.radius > got.reach      // the source does not reach as far as was chosen
+    function reach() { return st ? distance((short_ ? got.reach : st.settings.radius) * 1000) : "" }
+    function wider() { return st && st.settings.radius < 25 && !(got && got.reach > 0 && st.settings.radius >= got.reach) ? " Choose a wider area in Settings." : "" }
 
     // ---- the service
 

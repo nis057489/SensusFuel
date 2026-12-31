@@ -138,7 +138,7 @@ static void list_save(void)
 
 static void list_load(void)
 {
-  static const struct { const char *cc, *region; } ALL[] = { { "FR", "" }, { "AT", "" }, { "DE", "" }, { "AU", "Western Australia" }, { "AU", "Queensland" }, { "AU", "South Australia" } };
+  static const struct { const char *cc, *region; } ALL[] = { { "FR", "" }, { "AT", "" }, { "DE", "" }, { "RO", "" }, { "AU", "Western Australia" }, { "AU", "Queensland" }, { "AU", "South Australia" } };
   char path[340];
   u32 n = 0, i;
   head h;
@@ -579,6 +579,7 @@ void fuel_stations_json(st_buf *b)
   no98 = only98 && priced && !g_got->has98;           /* this source does not tell 98: 95 is shown, and said so */
   if (no98 || north_america()) only98 = 0;
   within = radius() * 1000;
+  if (priced && g_got->reach && within > g_got->reach * 1000) within = g_got->reach * 1000;
   by_price = priced && is(SET_SORT, "price");
   for (i = 0; fits() && i < g_count; i++) {
     const station *s = &g_list[i];
@@ -604,7 +605,7 @@ void fuel_stations_json(st_buf *b)
     if (best < 0 || fill_cost(&r[i]) < fill_cost(&r[best])) best = (int)i;
     if (cheap < 0 || r[i].price < r[cheap].price || (r[i].price == r[cheap].price && r[i].m < r[cheap].m)) cheap = (int)i;
   }
-  sb_fmt(b, "{\"stamp\":%u,\"at\":%u,\"loaded\":%s,\"priced\":%s,\"no98\":%s,\"diesel\":%s,\"aki\":%s,\"currency\":\"%s\",\"credit\":", g_stamp, g_at, fits() ? "true" : "false", priced ? "true" : "false", no98 ? "true" : "false", diesel ? "true" : "false", north_america() ? "true" : "false", g_got ? g_got->currency : "");
+  sb_fmt(b, "{\"stamp\":%u,\"at\":%u,\"loaded\":%s,\"priced\":%s,\"no98\":%s,\"diesel\":%s,\"aki\":%s,\"reach\":%u,\"currency\":\"%s\",\"credit\":", g_stamp, g_at, fits() ? "true" : "false", priced ? "true" : "false", no98 ? "true" : "false", diesel ? "true" : "false", north_america() ? "true" : "false", priced ? g_got->reach : 0, g_got ? g_got->currency : "");
   sb_json(b, g_got ? g_got->credit : "");
   sb_str(b, ",\"lacking\":"); sb_json(b, lacking ? lacking->name : "");
   sb_str(b, ",\"key\":"); sb_json(b, lacking ? lacking->key : "");

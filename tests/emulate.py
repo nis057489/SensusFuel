@@ -42,7 +42,7 @@ uc.ctl_set_cpu_model({"A9": UC_CPU_ARM_CORTEX_A9, "A15": UC_CPU_ARM_CORTEX_A15}[
 base = pe.OPTIONAL_HEADER.ImageBase
 uc.mem_map(base, (pe.OPTIONAL_HEADER.SizeOfImage + 0xFFFF) & ~0xFFFF)
 uc.mem_write(base, bytes(pe.get_memory_mapped_image()))
-uc.mem_map(HEAP, HEAP_SIZE); uc.mem_map(STACKS, STACK * 8); uc.mem_map(STUBS, 0x10000)
+uc.mem_map(HEAP, HEAP_SIZE); uc.mem_map(STACKS, STACK * 64); uc.mem_map(STUBS, 0x10000)
 uc.reg_write(UC_ARM_REG_C1_C0_2, uc.reg_read(UC_ARM_REG_C1_C0_2) | 0xF << 20); uc.reg_write(UC_ARM_REG_FPEXC, 0x40000000)
 names = []
 for e in pe.DIRECTORY_ENTRY_IMPORT:
@@ -241,7 +241,7 @@ def run(t):
     return moved
 
 
-WHERE, NAME = (48.2, 16.37), "Vienna"
+WHERE, NAME = ((44.43, 26.1), "Bucharest") if "bucharest" in sys.argv else ((48.2, 16.37), "Vienna")
 results = []
 def check(name, ok, detail=""): results.append(ok); print("%s  %s%s" % ("ok  " if ok else "FAIL", name, "" if ok else "  -> %s" % str(detail)[:700]), flush=True)
 

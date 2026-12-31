@@ -12,7 +12,7 @@ Item {
         visible: app.priced
         s: app.cheap; kind: p.same ? "both" : app.cheap ? "cheap" : "none"
         label: p.same ? "CHEAPEST AND NEAREST" : "CHEAPEST"
-        empty: "No current price within " + app.reach() + ". Choose a wider area in Settings."
+        empty: "No current price within " + app.reach() + "." + app.wider()
     }
     Pick {
         objectName: "nearest"; height: parent.height; visible: !p.same

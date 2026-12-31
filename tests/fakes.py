@@ -1,9 +1,11 @@
 """fakes.py - answers in the form the real sources give them (France, Austria, Germany, FuelWatch and OpenStreetMap as they came on
-2026-12-26; Queensland as its users describe it, as it cannot be asked without a key)"""
+2026-12-26; Romania on 2026-12-31; Queensland as its users describe it, as it cannot be asked without a key)"""
+import math
 import time
 
 OSM, FR, AT, DE = "overpass-api.de", "data.economie.gouv.fr", "api.e-control.at", "creativecommons.tankerkoenig.de"
 WA, QLD = "www.fuelwatch.wa.gov.au", "fppdirectapi-prod.fuelpricesqld.com.au"
+RO = "monitorulpreturilor.info"
 
 
 def iso(age): return time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - age))
@@ -51,6 +53,24 @@ def qld(sites, prices):
 
 def germany(rows, diesel=1.5):
     return {"ok": True, "status": "ok", "stations": [{"id": "x%d" % i, "name": n, "brand": n, "street": "Weg", "houseNumber": "1", "place": "Berlin", "lat": a, "lng": o, "dist": 1, "diesel": diesel, "e5": e5, "e10": e10, "isOpen": up} for i, (n, a, o, e5, e10, up) in enumerate(rows)]}
+
+
+def romania(rows, when=None):
+    """rows: (id, brand, lat, lon, {product: price}); as the real one: 5 km at most, 50 prices at most, and {} for a wider search"""
+    when = when or time.strftime("%d/%m/%Y %H:%M ", time.gmtime(time.time() - 86400))
+    def answer(path, q):
+        if int(q["buffer"]) > 5000: return {}
+        la, lo, product, found = float(q["lat"]), float(q["lon"]), q["CSVGasCatalogProductIds"], []
+        for i, brand, a, o, prices in rows:
+            km = math.hypot((a - la) * 111.195, (o - lo) * 111.195 * math.cos(math.radians(la)))
+            if km <= 5 and product in prices: found.append((km, prices[product], i, brand, a, o))
+        found = sorted(found, key=lambda x: x[1] if q["OrderBy"] == "price" else x[0])[:50]
+        r = {"area": {"Points": [{"Lat": la, "Lon": lo}]}, "areawkt": "POLYGON"}
+        if found:
+            r["Stations"] = [{"id": i, "name": "MPP " + i, "updatedate": when, "network": {"id": brand, "name": brand + " România S.R.L."}, "addr": {"addrstring": "Șos. " + i, "location": {"Lat": a, "Lon": o}}} for _, _, i, brand, a, o in found]
+            r["Products"] = [{"id": "02", "stationid": i, "name": "x", "price": p, "distance": km, "network": {"id": brand}, "catprod": {"id": product}} for km, p, i, brand, _, _ in found]
+        return r
+    return answer
 
 
 def austria(rows, fuel="SUP"):

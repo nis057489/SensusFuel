@@ -8,15 +8,17 @@
  * and p98 premium diesel, where the source tells them apart. */
 #include "app.h"
 #include "platform/platform.h"
+#include "net/net.h"
 
-const source OSM = { "osm", "OpenStreetMap", "", 0, "overpass-api.de", "", "OpenStreetMap contributors (ODbL)", 0, 1, 43200 };
+const source OSM = { "osm", "OpenStreetMap", "", 0, "overpass-api.de", "", "OpenStreetMap contributors (ODbL)", 0, 1, 43200, 0 };
 static const source PRICED[] = {
-  { "fr", "Prix des carburants", "FR", 0, "data.economie.gouv.fr", "EUR", "Prix des carburants en France, data.economie.gouv.fr (Licence Ouverte)", 0, 1, 900 },
-  { "at", "E-Control", "AT", 0, "api.e-control.at", "EUR", "Spritpreisrechner, E-Control", 0, 0, 900 },
-  { "de", "Tankerkoenig", "DE", 0, "creativecommons.tankerkoenig.de", "EUR", "Tankerkoenig.de, MTS-K (CC BY 4.0)", "de", 0, 600 },
-  { "wa", "FuelWatch", "AU", "Western Australia", "www.fuelwatch.wa.gov.au", "AUD", "FuelWatch, Government of Western Australia", 0, 1, 7200 },
-  { "qld", "Fuel Prices QLD", "AU", "Queensland", "fppdirectapi-prod.fuelpricesqld.com.au", "AUD", "Queensland fuel price reporting", "qld", 1, 900 },
-  { "sa", "SA Fuel Pricing", "AU", "South Australia", "fppdirectapi-prod.safuelpricinginformation.com.au", "AUD", "South Australian fuel pricing information", "sa", 1, 900 },
+  { "fr", "Prix des carburants", "FR", 0, "data.economie.gouv.fr", "EUR", "Prix des carburants en France, data.economie.gouv.fr (Licence Ouverte)", 0, 1, 900, 0 },
+  { "at", "E-Control", "AT", 0, "api.e-control.at", "EUR", "Spritpreisrechner, E-Control", 0, 0, 900, 0 },
+  { "de", "Tankerkoenig", "DE", 0, "creativecommons.tankerkoenig.de", "EUR", "Tankerkoenig.de, MTS-K (CC BY 4.0)", "de", 0, 600, 0 },
+  { "ro", "Monitorul Preturilor", "RO", 0, "monitorulpreturilor.info", "RON", "Monitorul Preturilor (monitorulpreturilor.info); OpenStreetMap (ODbL)", 0, 1, 3600, 10 },
+  { "wa", "FuelWatch", "AU", "Western Australia", "www.fuelwatch.wa.gov.au", "AUD", "FuelWatch, Government of Western Australia", 0, 1, 7200, 0 },
+  { "qld", "Fuel Prices QLD", "AU", "Queensland", "fppdirectapi-prod.fuelpricesqld.com.au", "AUD", "Queensland fuel price reporting", "qld", 1, 900, 0 },
+  { "sa", "SA Fuel Pricing", "AU", "South Australia", "fppdirectapi-prod.safuelpricinginformation.com.au", "AUD", "South Australian fuel pricing information", "sa", 1, 900, 0 },
 };
 
 const source *source_for(const char *cc, const char *region)
@@ -295,6 +297,78 @@ static int queensland(const source *s, const char *key, int diesel, stations *ou
   return 0;
 }
 
+/* ---- Romania: the search behind the public map of Monitorul Preturilor ----------------------------------------------------
+ *
+ * It looks 5 km around a point and not farther (more gets "{}"), for one grade at a time, and gives 50 prices at most: the
+ * nearest or the cheapest. So it is asked for seven circles, which together reach about 10 km, for the cheapest in each; and
+ * in the middle, where there are more than 50, for the nearest as well. */
+
+static u32 hashed(u32 h, const char *s) { for (; *s; s++) h = (h ^ (u8)*s) * 16777619u; return h; }
+
+/* "30/12/2026 17:10 ", the time in Romania. Summer time is taken by whole months: an hour wrong for some days a year */
+static u32 romanian_time(const char *s)
+{
+  char iso[32];
+  u32 i, month;
+  for (i = 0; i < 16; i++) if (i == 2 || i == 5 ? s[i] != '/' : i == 10 ? s[i] != ' ' : i == 13 ? s[i] != ':' : !st_isdigit(s[i])) return 0;
+  month = (u32)(s[3] - '0') * 10u + (u32)(s[4] - '0');
+  st_fmt(iso, sizeof iso, "%c%c%c%c-%c%c-%c%cT%c%c:%c%c:00+0%u:00", s[6], s[7], s[8], s[9], s[3], s[4], s[0], s[1], s[11], s[12], s[14], s[15], month >= 4 && month <= 10 ? 3u : 2u);
+  return iso_time(iso);
+}
+
+/* one circle; how many prices it gave, or -1 */
+static int romania_circle(const source *s, double lat, double lon, int better, int diesel, const char *order, stations *out, char *err, u32 errcap)
+{
+  st_buf p, b;
+  js_arena a;
+  js_node *o, *r, *g;
+  int n = 0;
+  sb_init(&p);
+  sb_str(&p, "/pmonsvc/Gas/GetGasItemsByLatLon?lat="); sb_real(&p, lat, 3); sb_str(&p, "&lon="); sb_real(&p, lon, 3);
+  sb_fmt(&p, "&buffer=5000&CSVGasCatalogProductIds=%u&OrderBy=%s", (diesel ? 21u : 11u) + (better ? 1u : 0u), order);
+  if (!(o = json(s->host, &p, "Accept: application/json", &b, &a, err, errcap))) return -1;
+  if (!js_get(o, "area") && !js_get(o, "Stations")) { st_copy(err, errcap, "The price service refused the search."); js_free(&a); sb_free(&b); return -1; }      /* where there is no station it still says which area */
+  for (r = list_of(js_get(o, "Products")); r; r = r->next, n++) {
+    const char *id = js_str(r, "stationid", ""), *brand = js_str(js_get(r, "network"), "id", "");
+    u32 price = milli(js_real(r, "price", 0)), when;
+    station t, *at;
+    for (g = list_of(js_get(o, "Stations")); g && !(st_eq(js_str(g, "id", ""), id) && st_eq(js_str(js_get(g, "network"), "id", ""), brand)); g = g->next) {}
+    if (!g || !id[0] || !price) continue;
+    memset(&t, 0, sizeof t);
+    t.id = hashed(hashed(2166136261u, brand), id) | 1;
+    t.lat = micro(js_real(js_get(js_get(g, "addr"), "location"), "Lat", 999)); t.lon = micro(js_real(js_get(js_get(g, "addr"), "location"), "Lon", 999));
+    t.premium = PREMIUM_YES;
+    st_copy(t.name, sizeof t.name, brand[0] ? brand : js_str(g, "name", ""));      /* the brand: the name is a place or a number, and the network's own name a company's */
+    st_copy(t.addr, sizeof t.addr, js_str(js_get(g, "addr"), "addrstring", ""));
+    when = romanian_time(js_str(g, "updatedate", ""));
+    if (!(at = put(out, &t))) continue;
+    if (better) { if (!at->p98 || price < at->p98) { at->p98 = price; at->w98 = when; } }      /* some have two of a grade */
+    else if (!at->p95 || price < at->p95) { at->p95 = price; at->w95 = when; }
+  }
+  js_free(&a); sb_free(&b);
+  return n;
+}
+
+static int world(const source *s, int look, int north_america, stations *out, char *err, u32 errcap);
+
+static int romania(const source *s, int look, stations *out, char *err, u32 errcap)
+{
+  static const short AT[7][2] = { { 0, 0 }, { 0, 8500 }, { 0, -8500 }, { 7361, 4250 }, { 7361, -4250 }, { -7361, 4250 }, { -7361, -4250 } };      /* metres to the north and east */
+  const int diesel = look == LOOK_DIESEL;
+  const double lat = (out->lat + 5000) / 10000 / 100.0, lon = (out->lon + 5000) / 10000 / 100.0;      /* about 1 km, as coord() */
+  const double per_lon = 111195 * (0.6947 - 0.01256 * (lat - 46));      /* metres in a degree; the cosine is as good as straight over so small a country */
+  u32 i;
+  int better, n;
+  for (i = 0; i < 7; i++) for (better = 0; better < 2; better++) {
+    const double la = lat + AT[i][0] / 111195.0, lo = lon + AT[i][1] / per_lon;
+    if ((n = romania_circle(s, la, lo, better, diesel, "price", out, err, errcap)) < 0) return -1;
+    if (!i && n >= 50 && romania_circle(s, la, lo, better, diesel, "dist", out, err, errcap) < 0) return -1;
+  }
+  if (out->n) return 0;
+  permit_release();                                   /* nobody there reports a price: at least where the stations are */
+  return world(&OSM, look, 0, out, err, errcap);
+}
+
 /* ---- the whole world, without prices ------------------------------------------------------------------------------------ */
 
 static int yes(js_node *tags, const char *key) { const char *v = js_str(tags, key, "no"); return !st_eq(v, "no") && v[0]; }
@@ -371,6 +445,7 @@ int source_fetch(const source *s, const char *key, int look, int north_america, 
   if (st_eq(s->id, "fr")) return france(s, diesel, radius_km, out, err, errcap);
   if (st_eq(s->id, "at")) return austria(s, diesel, out, err, errcap);
   if (st_eq(s->id, "de")) return germany(s, key, diesel, out, err, errcap);
+  if (st_eq(s->id, "ro")) return romania(s, look, out, err, errcap);
   if (st_eq(s->id, "wa")) return west_australia(s, diesel, out, err, errcap);
   return queensland(s, key, diesel, out, err, errcap);
 }

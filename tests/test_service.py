@@ -156,6 +156,34 @@ def vienna():
 
 
 @test
+def bucharest():
+    rows = [("R1", "PETROM", 44.433, 26.106, {"11": 8.92, "12": 9.54, "21": 10.05, "22": 11.10}), ("R1", "MOL", 44.44, 26.11, {"11": 8.99}), ("far", "LUKOIL", 44.505, 26.106, {"11": 8.50, "12": 9.10, "22": 9.90}), ("out", "OMV", 44.60, 26.106, {"11": 7.00})]
+    f, u = start({RO: romania(rows), OSM: osm([(1, 44.434, 26.106, {"amenity": "fuel", "name": "Map"})])}, "bucharest")
+    g = u.stations(); said = [(i["name"], i["price"], i["grade"]) for i in g["items"]]
+    check("the brands, also 8 km away; two networks may use the same number", said == [("LUKOIL", 8500, 95), ("PETROM", 8920, 95), ("MOL", 8990, 95)], g["items"])
+    check("lei, cheapest and nearest, no key", g["currency"] == "RON" and g["priced"] and marked(g, "cheapest")["name"] == "LUKOIL" and marked(g, "nearest")["name"] == "PETROM" and not g["lacking"], g)
+    q = [x[1] for x in f.asked]; check("never more than 5 km, and rounded", all(x["buffer"] == "5000" for x in q) and (q[0]["lat"], q[0]["lon"]) == ("44.430", "26.110"), q[0])
+    check("seven circles for two grades, as JSON", len(q) == 14 and len({(x["lat"], x["lon"]) for x in q}) == 7 and all("application/json" in str(x[2]) for x in f.asked), len(q))
+    age = u.get("state")["now"] - marked(g, "nearest")["when"]; check("when, in Romanian time", 86400 + 1.9 * 3600 < age < 86400 + 3.1 * 3600, age)
+    u.post("set", key="radius", value="25"); g = u.stations(lambda g: g["loaded"]); check("it says how far it reaches", g["reach"] == 10 and all(i["m"] <= 10000 for i in g["items"]), g)
+    u.post("set", key="grade", value="98"); g = u.stations(); check("98", [(i["name"], i["price"]) for i in g["items"]] == [("LUKOIL", 9100), ("PETROM", 9540)] and not g["no98"], g["items"])
+    u.post("set", key="grade", value="diesel"); g = u.stations(lambda g: g["loaded"] and g["diesel"]); check("diesel", [(i["name"], i["price"], i["grade"]) for i in g["items"]] == [("LUKOIL", 9900, 2), ("PETROM", 10050, 1)], g["items"])
+    f.status[RO] = 500; u.kill(); u.start(); g = u.stations(); check("the list outlives a restart", g["priced"] and g["currency"] == "RON" and len(g["items"]) == 2, g); u.end()
+
+
+@test
+def romania_limits():
+    many = [("n%d" % i, "PETROM", 44.433 + i * 0.0002, 26.106, {"11": 9.0 - i * 0.001}) for i in range(120)]
+    f, u = start({RO: romania(many), OSM: osm([(1, 44.434, 26.106, {"amenity": "fuel", "name": "Map"})])}, "bucharest")
+    g = u.stations(); check("more than 50: both the nearest and the cheapest are found", marked(g, "nearest")["addr"] == "Șos. n0" and marked(g, "cheapest")["price"] == 8881, (marked(g, "nearest"), marked(g, "cheapest")))
+    f.answer[RO] = romania([]); u.post("refresh"); g = u.stations(lambda g: g["loaded"] and marked(g, "nearest")["name"] == "Map"); s = u.get("state")
+    check("nobody reports a price: the nearest from the map, no cheapest, no error", marked(g, "nearest")["name"] == "Map" and not any(i["cheapest"] or i["price"] for i in g["items"]) and not s["error"], (g, s))
+    for name, bad in (("refused", {}), ("cut off", '{"area": {}, "Stations": [{"id"'), ("nothing in it", {"Stations": [{}, None, 7], "Products": [{}, None, {"stationid": "x"}], "area": 0})):
+        f.answer[RO] = bad; n = u.get("state")["tries"]; u.post("refresh"); s = u.until(lambda s: s["tries"] > n); check("damaged: " + name, u.proc.poll() is None and (bool(s["error"]) or name == "nothing in it"), s)
+    f.answer[RO] = romania([("a", "MOL", 44.433, 26.106, {"11": 8.9})], "??/12/2026"); u.post("refresh"); g = u.stations(lambda g: marked(g, "nearest")["name"] == "MOL"); check("a date that is none", marked(g, "nearest")["when"] == 0, g["items"]); u.end()
+
+
+@test
 def world():
     f, u = start({OSM: osm(BRISBANE)}, "brisbane")
     g = u.stations(); names = [i["name"] for i in g["items"]]
