@@ -116,6 +116,7 @@ def content(app):
     os.makedirs(os.path.join(app, "content"), exist_ok=True)
     shutil.copy(os.path.join(HERE, "content", "places.tsv"), os.path.join(app, "content"))
     shutil.copy(os.path.join(HERE, "content", "cacert.pem"), app)          # Mozilla's roots, as certifi has them: renew it now and then
+    with open(os.path.join(app, "cacert.pem"), "ab") as f: f.write(b"\n" + open(os.path.join(HERE, "content", "intermediates.pem"), "rb").read())      # what some servers do not send
 
 
 def package():

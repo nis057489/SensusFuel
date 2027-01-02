@@ -53,7 +53,7 @@ class Sources:
                 path, _, q = self.path.partition("?")
                 q = dict(urllib.parse.parse_qsl(q, keep_blank_values=True))
                 host = path.split("/")[1]
-                me.asked.append((path, q, dict(self.headers)))
+                me.asked.append((path, q, dict(self.headers.items())))
                 a = me.answer.get(host)
                 a = a(path, q) if callable(a) else a
                 body = a.encode() if isinstance(a, str) else json.dumps(a if a is not None else {}).encode()

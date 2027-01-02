@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The PC build against the real sources, over its own TLS.  python tests/test_live.py [perth paris vienna brisbane] [diesel]"""
+"""The PC build against the real sources, over its own TLS.  python tests/test_live.py [perth paris vienna bucharest brisbane] [diesel]"""
 import sys
 
 from harness import Unit, check, finish
 
-PLACES = {"perth": ("perth, australia", True), "paris": ("paris, france", True), "vienna": ("vienna, austria", True), "brisbane": ("brisbane", False)}
+PLACES = {"perth": ("perth, australia", True), "paris": ("paris, france", True), "vienna": ("vienna, austria", True), "bucharest": ("bucharest", True), "brisbane": ("brisbane", False)}
 GRADE = "diesel" if "diesel" in sys.argv else "95"
 for name in [a for a in sys.argv[1:] if a in PLACES] or PLACES:
     where, priced = PLACES[name]

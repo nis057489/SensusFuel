@@ -34,10 +34,13 @@ Taken on a PC, with real prices for Perth from FuelWatch. The consumption of 8.4
 | France | Prix des carburants | none | yes |
 | Austria | E-Control (95 and diesel, the ten nearest stations) | none | yes |
 | Western Australia | FuelWatch | none | yes |
+| Romania | [Monitorul Prețurilor](https://monitorulpreturilor.info/) (up to about 10 km) | none | yes |
 | Germany | [Tankerkönig](https://creativecommons.tankerkoenig.de/) (E5 and diesel) | free | no, only against a stand-in |
 | Queensland | [Fuel Prices QLD](https://www.fuelpricesqld.com.au/) | free | no, only against a stand-in |
 | South Australia | the same system as Queensland's | free | no, only against a stand-in |
 | everywhere else | OpenStreetMap | none | yes: stations only, **no prices**, so nothing is called the cheapest |
+
+**Romania**: 95 is what the service calls standard petrol and 98 its premium petrol (98 to 102 octane). It does not say which 95 has ethanol (E10) in it, so check the pump. Its search is the one behind the public map: it is not a documented API and may change without notice. It gives prices only up to about 10 km around the car, and the app says so when 25 km is chosen. Where nobody reports a price, the stations come from OpenStreetMap.
 
 On the map only some stations say which octanes they sell. The others are shown as "Premium not confirmed" or "Diesel not confirmed".
 

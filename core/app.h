@@ -39,6 +39,7 @@ typedef struct {
   const char *key;                                    /* its name in fuel-keys.txt; 0: needs none */
   u8 has98;
   u32 fresh;                                          /* seconds until it is worth asking again */
+  u32 reach;                                          /* km around the car it has prices for, when that is less than one can choose; 0: enough */
 } source;
 extern const source OSM;
 const source *source_for(const char *cc, const char *region);      /* 0: nobody has open prices there */
